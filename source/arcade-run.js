@@ -10,14 +10,19 @@
       notify('complete', {game});
     },
     trophies(...ids) {
-      if(run)notify('trophies',{id:run.id,ids});
+      if (!run) return;
+      const fresh = ids.filter(id => !run.announced.has(id));
+      if (fresh.length) {
+        fresh.forEach(id => run.announced.add(id));
+        notify('trophies', {id:run.id, ids:fresh});
+      }
     },
     cleared(stage) {
       if(run)notify('cleared',{id:run.id,stage});
     },
     start(game, board, difficulty = 'standard') {
       resultLink?.remove();
-      run = {game, board, difficulty, id:crypto.randomUUID(), at:performance.now()};
+      run = {game, board, difficulty, id:crypto.randomUUID(), at:performance.now(), announced:new Set()};
       notify('start', {game, board, difficulty, id:run.id});
     },
     finish(score, duration, distance = 0) {

@@ -47,6 +47,18 @@ function trustedGesture(){
   return Object.defineProperty(new Event('pointerdown'),'isTrusted',{value:true});
 }
 
+test('achievement chime uses four ascending notes and respects the effects switch',()=>{
+  const {audio,document,contexts}=fixture();
+  document.dispatchEvent(trustedGesture());
+  audio.play('achievement');
+  const ctx=contexts[0];
+  assert.deepEqual(ctx.frequencies,[523.25,659.25,783.99,1046.5]);
+  audio.setEnabled('sfx',false);
+  ctx.currentTime=1;
+  audio.play('achievement');
+  assert.equal(ctx.frequencies.length,4);
+});
+
 test('missile warning has three distinct notes and launch uses a separate sound',()=>{
   const {audio,document,contexts}=fixture();
   document.dispatchEvent(trustedGesture());

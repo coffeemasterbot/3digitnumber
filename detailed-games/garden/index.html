@@ -2083,7 +2083,7 @@ Copyright (c) 2025 Valentyn Kolesnikov <0009-0003-9608-3364@orcid.org>
         function startGameLoop() {
             function gameLoop() {
                 const now = Date.now();
-                const deltaTime = Math.min(100, Math.max(0, now - gameState.lastUpdate));
+                const deltaTime = Math.min(50, Math.max(0, now - gameState.lastUpdate));
                 gameState.lastUpdate = now;
                 
                 if (!gameState.isPaused && !gameState.isGameOver) {

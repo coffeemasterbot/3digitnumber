@@ -78,7 +78,12 @@ async function finishRun(db, body, who, now) {
   if (!run) return json({error: 'Unknown run'}, 404);
   if (run.finished_at !== null) return json({saved: true, duplicate: true, id: run.id});
   if (!validateResult(body, run, now)) return json({error: '成績未能通過檢查。'}, 400);
-  const player=typeof body.nickname==='string'
+  if (body.game !== undefined && body.game !== run.game) return json({error:'Game mismatch'},400);
+  if (body.sid !== undefined && (typeof body.sid !== 'string' || !/^[A-Za-z0-9]{6,12}$/.test(body.sid))) {
+    return json({error:'Invalid player code'},400);
+  }
+  // Keep only the public mask on the score record. Private survey IDs stay in survey storage.
+  const player=body.sid !== undefined ? body.sid.slice(0,4)+'****' : typeof body.nickname==='string'
     ? body.nickname.normalize('NFKC').replace(/[<>\x00-\x1f]/g,'').trim().slice(0,14)||'玩家'
     : run.player;
   const result = await db.prepare('UPDATE arcade_runs SET finished_at=?,score=?,distance=?,duration=?,player=? WHERE id=? AND finished_at IS NULL')

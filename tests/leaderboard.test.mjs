@@ -113,3 +113,25 @@ test('Top 10 caps the board and manual names are saved only once',async t=>{
  assert.deepEqual(entries.map(row=>row.score),[11,10,9,8,7,6,5,4,3,2]);
  assert.equal(entries[0].player,'Long display n');
 });
+
+test('Automatic score submissions store and return only masked survey codes', async t=>{
+ const {DB,sqlite}=database();
+ t.after(()=>sqlite.close());
+ const opened=await api(request('runs/start',{game:'runner',board:'endless'}),{DB});
+ const cookie=opened.headers.get('set-cookie').split(';')[0];
+ const {id}=await opened.json();
+ const body={id,game:'runner',score:3,duration:1,distance:1,sid:'AB12cd3456',nickname:'AB12cd3456'};
+ for(const invalid of [{...body,sid:'abc!'},{...body,game:'forest'}]){
+   assert.equal((await api(request('runs/finish',invalid,cookie),{DB})).status,400);
+ }
+ assert.equal((await api(request('runs/finish',body,cookie),{DB})).status,200);
+ const stored=sqlite.prepare('SELECT * FROM arcade_runs WHERE id=?').get(id);
+ assert.equal(stored.player,'AB12****');
+ assert.ok(!JSON.stringify(stored).includes(body.sid));
+ for(const view of ['top','recent','mine']){
+   const board=await api(request('leaderboard?game=runner&board=endless&view='+view,undefined,cookie),{DB});
+   const text=await board.text();
+   assert.ok(!text.includes(body.sid));
+   assert.equal(JSON.parse(text).entries[0].player,'AB12****');
+ }
+});

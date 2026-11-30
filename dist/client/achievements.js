@@ -6,8 +6,8 @@ defence|csgo_hitless_3|silver|幽靈特工|Ghost Operator|同一局無傷完成�
 defence|csgo_hitless_ex|gold|零傷拆彈傳說|Flawless Defuser|無傷完成 EX 關。|Clear EX without damage.
 defence|csgo_eco_zero|gold|極致 Eco 之王|Zero-Spend Eco King|完成一局，全程冇買裝備。|Complete a run without buying gear.
 defence|csgo_zero_miss|silver|冷靜審計官|Cold-Blooded Auditor|完成一輪，至少一發命中，冇射失。|Clear a round with at least one shot and no misses.
-runner|run_500m|bronze|散紙獵人|Street Receipt Runner|單局達 500 米或 1,000 分。|Reach 500 m or 1,000 points in one run.
-runner|run_1500m|silver|清水灣馬拉松|Marathon Saver|單局達 1,500 米或 5,000 分。|Reach 1,500 m or 5,000 points in one run.
+runner|run_500m|bronze|散紙獵人|Street Receipt Runner|單局跑到 500 米。|Run 500 m in one run.
+runner|run_1500m|silver|清水灣馬拉松|Marathon Saver|單局跑到 1,500 米。|Run 1,500 m in one run.
 runner|run_all_items|silver|全能道具大師|Master Collector|單局拾到噴射背包、跳鞋、滑板、雙倍同磁石。|Collect the jetpack, shoes, board, multiplier and magnet in one run.
 runner|run_hover_clutch|gold|絕地翻身|Clutch Hoverboard|靠滑板擋撞之後再跑 200 米。|Run 200 m after a board saves you.
 garden|pvz_pay_first|bronze|先儲後洗|Pay Yourself First|第一波敵人抵達前種夠三株陽光植物。|Plant three sun producers before the first enemy arrives.
@@ -42,7 +42,9 @@ meta|meta_platinum|platinum|四位數傳奇|4-Digit Legend|解鎖十五項其他
   const list=document.getElementById('achievement-list');
   const filters=document.getElementById('achievement-filters');
   const toast=document.getElementById('achievement-toast');
-  let tab='all',timer;
+  const notices=[];
+  const medals={bronze:'🥉',silver:'🥈',gold:'🥇',platinum:'🏆'};
+  let tab='all',displaying=false;
   const language=()=>document.documentElement.lang==='en'?1:0;
   function render(){
     const lang=language();
@@ -68,12 +70,46 @@ meta|meta_platinum|platinum|四位數傳奇|4-Digit Legend|解鎖十五項其他
     }));
   }
   function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{}}
-  function announce(records,audio){
-    const lang=language();
-    toast.textContent=(lang?'Achievement unlocked: ':'解鎖成就：')+records.map(row=>row[lang?4:3]).join(' · ');
+  // The fullscreen element can belong to the game document. A sibling of
+  // that iframe, even at maximum z-index, cannot appear above fullscreen.
+  function mountToast(){
+    let target=document.fullscreenElement||document.webkitFullscreenElement;
+    while(target?.tagName==='IFRAME'&&target.contentDocument){
+      const child=target.contentDocument;
+      target=child.fullscreenElement||child.webkitFullscreenElement||child.body;
+    }
+    target ||= document.querySelector('dialog[open]') || document.body;
+    if(target!==toast.parentElement)target.append(toast);
+    return target.ownerDocument;
+  }
+  function nextNotice(){
+    const notice=notices.shift();
+    if(!notice){displaying=false;toast.hidden=true;document.body.append(toast);return}
+    displaying=true;
+    const [, ,tier,zh,en,reason,english]=notice.row;
+    const targetDocument=mountToast();
+    const title=document.createElement('strong');
+    title.textContent=medals[tier]+' '+zh+' · '+en;
+    const detail=document.createElement('span');
+    detail.textContent=language()?english:reason;
+    toast.replaceChildren(title,detail);
+    // Inline styles travel with the notice into a fullscreen game iframe.
+    toast.style.cssText='position:fixed;inset:max(.75rem,env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) auto auto;z-index:2147483647;box-sizing:border-box;width:max-content;max-width:min(26rem,90vw);padding:.75rem 1rem;border:1px solid #f9d893;border-radius:.65rem;background:#173e33;color:#fff8ed;box-shadow:0 4px 18px #0004;font:500 15px/1.45 system-ui,sans-serif;text-align:start;pointer-events:none';
+    detail.style.display='block';
     toast.hidden=false;
-    clearTimeout(timer);timer=setTimeout(()=>{toast.hidden=true},4100);
-    audio?.play('achievement');
+    if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)toast.animate?.([{opacity:0,transform:'translateX(18px)'},{opacity:1,transform:'none'}],{duration:190});
+    notice.audio?.play('achievement');
+    const reposition=()=>mountToast();
+    const docs=new Set([document,targetDocument]);
+    docs.forEach(doc=>doc.addEventListener('fullscreenchange',reposition));
+    setTimeout(()=>{
+      docs.forEach(doc=>doc.removeEventListener('fullscreenchange',reposition));
+      nextNotice();
+    },3500);
+  }
+  function announce(records,audio){
+    notices.push(...records.map(row=>({row,audio})));
+    if(!displaying)nextNotice();
   }
   function unlock(ids,audio=window.PFAPAudio){
     const records=catalogue.filter(row=>ids.includes(row[1])&&!state.unlocked.includes(row[1]));

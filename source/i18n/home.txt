@@ -95,6 +95,10 @@ Academic Building · 1103 室|Academic Building · Room 1103
 理財前後測|Financial habits survey
 理財前測|Before survey
 理財後測|After survey
+學生編號或匿名配對碼|Student ID or anonymous pairing code
+用 6 至 12 個英文字母或數字。配對碼會記喺呢個瀏覽器，傳送到項目團隊後會加密保存。|Use 6–12 letters or numbers. This browser remembers your code. The project team stores it encrypted after upload.
+自動公開我嘅遊戲成績（配對碼只顯示頭四位，略過會用訪客名）|Share my game scores automatically (only the first four characters of my code are shown, or a guest name if I skip).
+已記低你嘅答案。|Your answers have been recorded on this device.
 前測已收到|Before survey received
 前測 → 後測|Before → After
 評分題：1 代表非常不同意，5 代表非常同意。|Rating scale: 1 means strongly disagree and 5 means strongly agree.
@@ -140,6 +144,9 @@ Academic Building · 1103 室|Academic Building · Room 1103
 網上版本用匿名瀏覽器識別碼統計訪問同正式開局，成效報表只向獲授權嘅團隊成員開放。|The online edition uses an anonymous browser identifier to count visits and game starts. Only approved team members can see the totals.
 本機最佳|Local best
 公開我嘅成績|Publish my scores
+每局完結會自動上榜。學號或配對碼只顯示頭四位，訪客會用隨機名稱。|Scores are shared automatically after each run. Only the first four characters of your student ID or pairing code appear. Guests get a random name.
+更新排行榜中…|Updating scores…
+未能更新，顯示上次排行榜。|Showing the last saved leaderboard. Refresh unavailable.
 公開暱稱|Public nickname
 開啟後，新成績會以暱稱公開。請勿填寫真名或私人資料。|While enabled, new scores appear under your nickname. Please leave out your real name and private information.
 此版本只保留本機成績。|This edition keeps scores on this device.
@@ -248,7 +255,8 @@ WhatsApp／IG 內置預覽未必開到離線檔。請先儲存，再用 Chrome�
 到帳日（1–7）|Payment day (1–7)
 關閉|Close
 團隊 Instagram：poor_guysssss|Team Instagram: poor_guysssss
-OUR PROJECT · 中 / EN|OUR PROJECT
+企劃簡介|OUR PROJECT
+關於我哋|ABOUT US
 DOWNLOAD & PLAY · 離線遊戲版|DOWNLOAD & PLAY · OFFLINE EDITION
 OFFLINE EDITION · 離線遊戲包|OFFLINE EDITION
 © 2026 戶口三位數|© 2026 poor_guysssss

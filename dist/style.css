@@ -134,7 +134,7 @@ body:has(#play-panel:not([hidden]))>.site-header{display:none}
 #dev-picker { margin-top:.75rem }
 .board-actions button { background:#fff8ed; color:#2b211b; border:1.5px solid #2b211b; }
 .board-actions button:hover, .board-actions button:focus-visible, .board-actions button[aria-pressed="true"] { background:#1e3a2f; color:#fff8ed; outline:2px solid #fff8ed; outline-offset:2px; }
-#pfap-scores .board-close { float:inline-end }
+#pfap-scores .board-close,#achievement-dialog .board-close { float:inline-end }
 #pfap-scores [aria-pressed="true"] { background:#183f36; color:#fff8e9 }
 #score-entries li { padding:.4rem 0; border-bottom:1px solid #d9d2c5 }
 #score-entries li span { margin-inline-start:.7rem }
@@ -248,8 +248,6 @@ body:has(#play-panel:not([hidden])){height:100dvh}
 #score-entries li:first-child .score-rank{color:#805900}
 #score-entries li:nth-child(2) .score-rank{color:#425f76}
 #score-entries li:nth-child(3) .score-rank{color:#954e28}
-#score-manual{padding:.65rem;border:1px solid #af9873;border-radius:.6rem}
-#score-manual input{width:min(14ch,100%)}
 @media(max-width:920px){
   .site-header{position:static}
   #arcade .game-grid{grid-template-columns:repeat(2,minmax(0,1fr))}

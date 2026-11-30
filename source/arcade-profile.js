@@ -83,9 +83,10 @@
   function render(){
     let scores={};try{scores=records()}catch{}
     let current;try{current=campaigns()}catch{current=campaignData({})}
+    const endlessBests=readOptional('pfap-personal-bests-v1',{})||{};
     const milestones={
-      coins:current.runner.cleared.length+' / 8 項街區任務',
-      shipping:current.jet.length+' / 8 項飛行任務',
+      coins:'無盡跑酷',
+      shipping:'無盡飛行',
       defence:Object.keys(current.defence.completed).length+' / 9 項單人任務',
       pause:'共 9 關 · 挑戰解鎖',
       instalments:'共 5 關 · 挑戰解鎖',
@@ -97,8 +98,9 @@
       if(progress){
         if(key==='instalments'&&current.garden.unlocked)milestones[key]+=' · 已開放生存及挑戰';
         const record=scores[key];
-        const scoreLabel=key==='coins'||key==='shipping'?'練習最佳 ':'最佳 ';
-        progress.textContent=[milestones[key],record?.plays?'已玩 '+record.plays+' 局':'',record?.best?scoreLabel+record.best+' 分':''].filter(Boolean).join(' · ');
+        const endless=key==='coins'?'runner':key==='shipping'?'jet':null;
+        const best=endless?endlessBests[endless]?.endless?.score:record?.best;
+        progress.textContent=[milestones[key],record?.plays?'已玩 '+record.plays+' 局':'',Number.isFinite(best)?'最佳 '+best+' 分':''].filter(Boolean).join(' · ');
       }
     }
     const resume=panel.querySelector('[data-resume]');

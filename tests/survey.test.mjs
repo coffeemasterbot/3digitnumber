@@ -79,6 +79,18 @@ test('rejects invalid answers, unapproved origins, oversized requests and submis
   assert.equal((await surveyApi(makeRequest(before), {}, games, receivedAt)).status, 503);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM pfap_survey').get().n, 0);
 });
+test('private alphanumeric pairing codes work for the before survey and a banner-initiated after survey', async t => {
+  const {db, env} = database();
+  t.after(() => db.close());
+  const sid = '00PFap26';
+  const send = payload => surveyApi(makeRequest(payload), env, games, receivedAt);
+  assert.equal((await send({...before, sid: 'bad-code'})).status, 400);
+  assert.equal((await send({...before, sid, game: ''})).status, 200);
+  assert.equal((await send({...before, sid, phase: 'after', game: '', habit: 'log'})).status, 200);
+  for (const row of db.prepare('SELECT sid_encrypted FROM pfap_survey').all()) {
+    assert.ok(row.sid_encrypted && !row.sid_encrypted.includes(sid));
+  }
+});
 test('The survey continues after the report cutoff without increasing the report cohort',async t=>{
   const {db,env}=database();
   t.after(()=>db.close());

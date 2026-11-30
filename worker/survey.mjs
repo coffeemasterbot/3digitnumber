@@ -6,7 +6,7 @@ const habits = {
   after: ['log', 'wait', 'cut', 'reserve'],
 };
 const pairPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const sidPattern = /^[0-9]{6,12}$/;
+const sidPattern = /^[A-Za-z0-9]{6,12}$/;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -100,14 +100,13 @@ export async function surveyApi(request, env, games, now = Date.now()) {
     const validRating = value => Number.isInteger(value) && value >= 1 && value <= 5;
     if (typeof pair !== 'string' || !pairPattern.test(pair) || !validRating(attitude) ||
         !validRating(knowledge) || !habits[phase].includes(habit) ||
-        !(phase === 'before' ? (game === '' || game === 'trpg' || games.has(game))
-          : (game === 'trpg' || game === 'trpg-live' || games.has(game)))) {
+        !(game === '' || game === 'trpg' || game === 'trpg-live' || games.has(game))) {
       return reply({error: 'Invalid response'}, 400);
     }
-    if (phase === 'after' && (typeof sid !== 'string' || !sidPattern.test(sid))) {
+    if ((phase === 'after' || sid !== undefined) && (typeof sid !== 'string' || !sidPattern.test(sid))) {
       return reply({error: 'Student ID required'}, 400);
     }
-    const encrypted = phase === 'after' ? await encryptSid(await sidKey(env), pair.toLowerCase(), sid) : null;
+    const encrypted = sid === undefined ? null : await encryptSid(await sidKey(env), pair.toLowerCase(), sid);
     await env.DB.prepare(`INSERT INTO pfap_survey
       (pair_id,phase,attitude,knowledge,habit,game,created_at,sid_encrypted) VALUES (?,?,?,?,?,?,?,?)
       ON CONFLICT(pair_id,phase) DO NOTHING`)

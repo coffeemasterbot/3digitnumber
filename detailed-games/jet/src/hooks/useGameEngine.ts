@@ -46,7 +46,7 @@ export function useGameEngine(difficulty: Difficulty,mode:string,vehicle:string,
   const canvasRef  = useRef<HTMLCanvasElement | null>(null);
   const rafRef     = useRef<number>(0);
   const frameRef   = useRef(0);
-  const trophy = useRef({hits:0,vehicles:0,dodged:0,bestDodge:0,clean800:false,passed:new WeakSet<object>()});
+  const trophy = useRef({hits:0,vehicles:0,dodged:0,passed:new WeakSet<object>()});
   const countdown = useRef(0);
   const warned = useRef(new WeakSet<Missile>());
 
@@ -148,7 +148,7 @@ export function useGameEngine(difficulty: Difficulty,mode:string,vehicle:string,
     speedRef.current     = BASE_SPEED[difficulty] ?? 5;
     scrollRef.current    = 0;
     frameRef.current     = 0;
-    trophy.current={hits:0,vehicles:0,dodged:0,bestDodge:0,clean800:false,passed:new WeakSet<object>()};
+    trophy.current={hits:0,vehicles:0,dodged:0,passed:new WeakSet<object>()};
     missileTimerRef.current = MISSILE_SPAWN_BASE;
     hazardCount.current = 0;
     coinTimerRef.current    = 20;
@@ -283,12 +283,8 @@ export function useGameEngine(difficulty: Difficulty,mode:string,vehicle:string,
     gameStateRef.current = 'gameover';
     finishedAt.current = performance.now();
     const run=(window as any).arcadeRun;
-    const count=trophy.current,distance=distanceRef.current;
-    if(distance>=1000){run?.trophies('jet_1000m');run?.cleared()}
-    else if(passed.current)run?.cleared();
-    if(distance>=2000&&count.vehicles>=2)run?.trophies('jet_ace');
-    if(count.bestDodge>=10)run?.trophies('jet_dodge_10');
-    if(count.clean800)run?.trophies('jet_monk_800');
+    const distance=distanceRef.current;
+    if(distance>=1000||passed.current)run?.cleared();
     run?.finish(scoreRef.current, frameRef.current / 60, distance);
     const hs = Math.max(highScoreRef.current, Math.floor(scoreRef.current));
     highScoreRef.current = hs;
@@ -579,10 +575,14 @@ export function useGameEngine(difficulty: Difficulty,mode:string,vehicle:string,
     });
 
     const flightTrophy=trophy.current;
+    const achievements=(window as any).arcadeRun;
+    const crossedDistance=(threshold:number)=>distanceRef.current>=threshold && distanceRef.current-speed<threshold;
+    if(crossedDistance(1000))achievements?.trophies('jet_1000m');
+    if(crossedDistance(2000)&&flightTrophy.vehicles>=2)achievements?.trophies('jet_ace');
     for(const hazard of missilesRef.current){
       if(hazard.active && !hazard.warningFrames && hazard.x+hazard.width<p.x && !flightTrophy.passed.has(hazard)){
         flightTrophy.passed.add(hazard);
-        flightTrophy.bestDodge=Math.max(flightTrophy.bestDodge,++flightTrophy.dodged);
+        if(++flightTrophy.dodged===10)achievements?.trophies('jet_dodge_10');
       }
     }
     // ── Collision: player ↔ missiles ────────────
@@ -616,7 +616,7 @@ export function useGameEngine(difficulty: Difficulty,mode:string,vehicle:string,
       }
     }
 
-    if (!flightTrophy.hits&&distanceRef.current>=800)flightTrophy.clean800=true;
+    if (!flightTrophy.hits&&crossedDistance(800))achievements?.trophies('jet_monk_800');
     if (gameStateRef.current !== 'playing') break;
 
     // ── Collision: player ↔ coins ─────────────
@@ -639,7 +639,7 @@ export function useGameEngine(difficulty: Difficulty,mode:string,vehicle:string,
         pu.active = false;
         if(pu.type==='boost'){p.dashFrames=45;play('powerup');continue}
         if(pu.type==='magnet'||pu.type==='shield'){if(pu.type==='magnet')p.magnetFrames=MAGNET_DURATION;else p.shieldFrames=SHIELD_DURATION;play('powerup');continue}
-        if(vehicles.includes(pu.type))flightTrophy.vehicles++;
+        if(vehicles.includes(pu.type)&&++flightTrophy.vehicles===2&&distanceRef.current>=2000)achievements?.trophies('jet_ace');
         p.powerUp = pu.type;p.invertedGravity=false;
         p.powerUpTimer =
           vehicles.includes(pu.type)?0:pu.type === 'shield' ? SHIELD_DURATION :

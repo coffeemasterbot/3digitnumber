@@ -48,18 +48,34 @@
   const boardField = id('score-board');
   const seedField = id('score-seed');
   const publish = id('score-publish');
-  const player = id('score-player');
   const list = id('score-entries');
   const status = id('score-status');
   let view = 'top';
   let reading = null;
   let recent = read('pfap-last-played', null);
-  window.pfapScores = {lastPlayed:()=>recent};
+  function setSharing(enabled) {
+    publish.checked = enabled === true;
+    save(publishKey, publish.checked);
+  }
+  window.pfapScores = {lastPlayed:()=>recent, sharing:()=>publish.checked, setSharing};
   for (const game of window.gameCatalogue) gameField.add(new Option(game.title, gameKeys[game.key]));
-  publish.checked = read(publishKey, false) === true;
-  try { player.value = localStorage.getItem('arcade-player-name') ?? ''; } catch {}
-  publish.addEventListener('change', () => save(publishKey, publish.checked));
-  player.addEventListener('input', () => { try { localStorage.setItem('arcade-player-name', player.value); } catch {} });
+  publish.checked = read(publishKey, true) === true;
+  publish.addEventListener('change', () => setSharing(publish.checked));
+  window.addEventListener('storage', event => {
+    if (event.key === publishKey || event.key === null) publish.checked = read(publishKey, true) === true;
+  });
+  let guestName = read('pfap-score-guest', null);
+  function scoreIdentity() {
+    let sid = '';
+    try { sid = localStorage.getItem('pfap_sid') || ''; } catch {}
+    if (/^[a-z0-9]{6,12}$/i.test(sid)) return {sid,nickname:sid.slice(0,4)+'****'};
+    if (!/^Guest#[A-F0-9]{4}$/.test(guestName || '')) {
+      const suffix = crypto.getRandomValues(new Uint16Array(1))[0].toString(16).toUpperCase().padStart(4,'0');
+      guestName = 'Guest#'+suffix;
+      save('pfap-score-guest',guestName);
+    }
+    return {nickname:guestName};
+  }
 
   id('score-publish-controls').hidden = !sharedEdition;
   id('score-host-notice').hidden = sharedEdition;
@@ -129,7 +145,6 @@
     const controller = reading = new AbortController();
     const game = gameField.value;
     const board = resolveBoard();
-    showManual(latestResult?.game===game&&latestResult.board===board?latestResult:null);
     id('score-seed-label').hidden = boardField.value !== 'seed';
     id('pfap-score-title').textContent = {mine:'我的成績', top:'公開排行榜', recent:'最新成績'}[view];
     dialog.querySelectorAll('[data-score-view]').forEach(button =>
@@ -143,15 +158,30 @@
       status.textContent = best ? '離線模式：顯示本機紀錄' : '暫時未有成績。';
       return;
     }
-    status.textContent = '載入中…';
+    const cacheKey = game+'/'+board;
+    const cached = view==='top' && read('pfap_lb_cache', {})?.[cacheKey];
+    const hasCache = Array.isArray(cached);
+    if (hasCache) {
+      for (const row of cached) showEntry(row.player,resultLabel(game,row));
+    }
+    status.textContent = hasCache ? '更新排行榜中…' : '載入中…';
     try {
       const params = new URLSearchParams({game,board,view});
       const result = await api('leaderboard?'+params, {signal:controller.signal});
       if (controller.signal.aborted) return;
+      if (view==='top') {
+        const cache = read('pfap_lb_cache', {}) || {};
+        delete cache[cacheKey];
+        // Cache public display fields only and bound the number of seeded boards.
+        cache[cacheKey] = result.entries.slice(0,10).map(({player,score,duration})=>({player,score,duration}));
+        save('pfap_lb_cache',Object.fromEntries(Object.entries(cache).slice(-96)));
+        list.replaceChildren();
+      }
       for (const entry of result.entries) showEntry(entry.player,resultLabel(game,entry));
       status.textContent = list.children.length?'':'暫時未有成績。';
     } catch {
       if (!controller.signal.aborted){
+        if(hasCache){status.textContent='未能更新，顯示上次排行榜。';return;}
         list.dataset.view='mine';
         if(view!=='mine'&&best)showEntry('本機最佳',resultLabel(game,best));
         status.textContent = '離線模式：顯示本機紀錄';
@@ -162,7 +192,7 @@
   id('score-delete').addEventListener('click', () => { id('score-delete-confirm').hidden=false; });
   id('score-delete-confirm').addEventListener('click', async () => {
     id('score-delete-confirm').hidden=true;
-    try { await api('runs/mine', {method:'DELETE'}); loadScores(); }
+    try { await api('runs/mine', {method:'DELETE'}); save('pfap_lb_cache',{}); loadScores(); }
     catch { status.textContent = '未能刪除，請再試。'; }
   });
 
@@ -186,48 +216,19 @@
   const activityReady = sendActivity({type:'visit'}).catch(()=>null);
   let openRun = null;
   let latestResult = null;
-  const manual=id('score-manual');
-  const manualName=id('score-result-name');
-  const manualStatus=id('score-manual-status');
-  const manualButton=manual.querySelector('button');
-  const manualKey='pfap-score-nickname';
-  manualName.value=String(read(manualKey,player.value)).slice(0,14);
-  function showManual(result){
-    manual.hidden=!sharedEdition||!result||result.score<=0;
-    manualButton.disabled=!!(result?.submitted||result?.uploading);
-    manualStatus.textContent=result?.submitted?'最新一局已加入公開排行榜。':'';
-  }
-  async function submitScore(result,nickname){
-    if(!result||result.submitted||result.uploading)return;
-    result.uploading=true;
-    if(latestResult===result)showManual(result);
+  async function submitScore(result){
     try{
       const session=await result.remote;
-      if(!session){
-        if(latestResult===result)manualStatus.textContent='今局未有網上紀錄，下次連線後開局即可上傳。';
-        return;
-      }
-      const {score,duration,distance}=result;
-      await post('runs/finish',{id:session.id,score,duration,distance,...(nickname?{nickname}:{})});
-      result.submitted=true;
-      syncStatus.textContent='最新一局已加入公開排行榜。';
-      if(latestResult===result)manualStatus.textContent=syncStatus.textContent;
+      if(!publish.checked)return;
+      if(!session)throw new Error('No online run');
+      const {game,score,duration,distance}=result;
+      await post('runs/finish',{id:session.id,game,score,duration,distance,...scoreIdentity()});
+      if(latestResult===result)syncStatus.textContent='最新一局已加入公開排行榜。';
       if(dialog.open)loadScores();
     }catch{
-      syncStatus.textContent='已保留本機成績，未能上傳。';
-      if(latestResult===result)manualStatus.textContent='未能上傳分數，請稍後再試。';
-    }finally{
-      result.uploading=false;
-      if(latestResult===result)manualButton.disabled=result.submitted===true;
+      if(latestResult===result)syncStatus.textContent='已保留本機成績，未能上傳。';
     }
   }
-  manual.addEventListener('submit',event=>{
-    event.preventDefault();
-    const name=manualName.value.trim().slice(0,14);
-    if(!name||!latestResult)return;
-    save(manualKey,name);
-    submitScore(latestResult,name);
-  });
   const syncStatus = id('score-sync');
   function saveBest(run, {score,duration,distance}) {
     const data = read(localKey, {});
@@ -271,7 +272,6 @@
       boardField.value=board;
       if (!boardField.value) boardField.add(new Option(board,board,true,true));
       view=sharedEdition?'top':'mine';
-      showManual(latestResult);
       if (document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
       if (!dialog.open) dialog.showModal();
       loadScores();
@@ -285,12 +285,11 @@
       window.dispatchEvent(new CustomEvent('pfap-played',{detail:active}));
       openRun = null;
       latestResult = null;
-      showManual(null);
       syncStatus.textContent='';
       if (!validBoard(message.game,message.board)) return;
       const shared = sharedEdition && publish.checked;
-      const remote = sharedEdition && navigator.onLine !== false
-        ? post('runs/start',{game:message.game,board:message.board,difficulty:message.difficulty,player:shared?player.value:undefined}).catch(()=>null)
+      const remote = shared && navigator.onLine !== false
+        ? post('runs/start',{game:message.game,board:message.board,difficulty:message.difficulty}).catch(()=>null)
         : Promise.resolve(null);
       openRun={id:message.id, game:message.game, board:message.board, remote, shared};
       return;
@@ -304,10 +303,8 @@
     const result=latestResult={...finished,frame,score:message.score,duration:message.duration,distance:message.distance};
     saveBest(finished,message);
     window.pfapAchievements?.finish();
-    if (finished.board === 'endless' && ['runner','jet'].includes(finished.game)) {
-      window.pfapSurvey?.finished(finished.game);
-    }
-    if(finished.shared&&publish.checked&&message.score>0)await submitScore(result);
+    window.pfapSurvey?.finished(finished.game);
+    if(finished.shared&&publish.checked&&message.score>0)void submitScore(result);
     if (dialog.open) loadScores();
   });
 

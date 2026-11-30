@@ -40,21 +40,27 @@ useGameStore.subscribe((state, previous) => {
       : launch.mode === 'seeded' ? 'seed-' + launch.seed : launch.mode;
     runnerWindow.arcadeRun?.start('runner', board, 'standard');
   }
+  const run = runnerWindow.arcadeRun;
+  if ((state.gameState === 'playing' || state.gameState === 'gameOver') && run) {
+    if (state.distance >= 500) run.trophies('run_500m');
+    if (state.distance >= 1500) run.trophies('run_1500m');
+    if (extras.boardSave !== null && state.distance - extras.boardSave >= 200) run.trophies('run_hover_clutch');
+  }
   if (state.gameState === previous.gameState) return;
   if (state.gameState === 'gameOver') {
     persistRunnerBest(state);
-    const run=runnerWindow.arcadeRun;
-    const rookie=state.distance>=500||state.score>=1000;
-    if(rookie){run?.trophies('run_500m');run?.cleared()}
-    else if(state.completed)run?.cleared();
-    if(state.distance>=1500||state.score>=5000)run?.trophies('run_1500m');
-    if(['jetpack','shoes','board','double','magnet'].every(item=>extras.collectedPowers.has(item)))run?.trophies('run_all_items');
-    if(extras.boardSave!==null&&state.distance-extras.boardSave>=200)run?.trophies('run_hover_clutch');
+    if (state.completed || state.distance >= 500 || state.score >= 1000) run?.cleared();
     run?.finish(state.score, extras.time, state.distance);
   }
   window.dispatchEvent(new CustomEvent('arcade-game-state', {
     detail: {state:state.gameState, mode:state.launch.mode, completed:state.completed, runNumber:state.runNumber},
   }));
+});
+
+window.addEventListener('runner-power-up', () => {
+  if (['jetpack','shoes','board','double','magnet'].every(kind => extras.collectedPowers.has(kind))) {
+    runnerWindow.arcadeRun?.trophies('run_all_items');
+  }
 });
 
 function persistRunnerBest(state: ReturnType<typeof useGameStore.getState>, completed = state.completed) {

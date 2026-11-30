@@ -363,13 +363,11 @@ const paintPeriod=1000/60;
 function loop(t){
  raf=0;
  if(closed||contextLost||document.hidden)return;
- const dt=last?Math.max(0,(t-last)/1000):0;
+ const dt=last?Math.min(.05,Math.max(0,(t-last)/1000)):0;
  last=t;
  if(activeFrame()){
-  const elapsed=Math.min(dt,.15);
-  const n=Math.max(1,Math.ceil(elapsed/.03));
-  for(let i=0;i<n;i++)update(elapsed/n);
-  if(dt>.15&&s.phase==='playing')s.time=Math.max(0,s.time-(dt-.15));
+  const n=Math.max(1,Math.ceil(dt/.03));
+  for(let i=0;i<n;i++)update(dt/n);
   const fade=Math.exp(-dt*13);
   for(const enemy of enemies)enemy.chassisMaterial?.emissive.multiplyScalar(fade);
   damageFlash=Math.max(0,damageFlash-dt);

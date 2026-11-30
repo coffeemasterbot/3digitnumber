@@ -18,8 +18,11 @@
   const supported = !window.offlineMount && (!staticPage || pages) && /^https?:$/.test(location.protocol);
   const endpoint = (pages ? 'https://lost-found-money-journey.cottonpatch1.chatgpt.site' : '') + '/api/survey';
   const gameKeys = {coins: 'runner', shipping: 'jet', instalments: 'garden', pause: 'forest', defence: 'defence'};
-  const available = () => supported && Date.now() >= opens;
-  const automatic = () => available() && navigator.onLine !== false;
+  const available = () => Date.now() >= opens;
+  const queueKey = 'pfap_pending_uploads';
+  const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
+  const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+  const readJSON = key => { try { return JSON.parse(read(key)); } catch { return null; } };
   const ratings = [1, 2, 3, 4, 5].map(value => [value, value]);
   const guides = {
     before: [
@@ -47,10 +50,46 @@
   } catch {}
   let current = null;
   let afterPending = false;
+  let queue = readJSON(queueKey);
+  if (!Array.isArray(queue)) queue = [];
+  state.before ||= readJSON('pfap_pre_data') || (read('pfap_pre_done') === '1' ? {} : null);
+  state.after ||= read('pfap_post_done') === '1' ? {} : null;
+  let pairingCode = read('pfap_sid') || '';
+  if (state.before) write('pfap_pre_done', '1');
+  if (state.after) write('pfap_post_done', '1');
   function remember(fields) {
-    Object.assign(state, fields);
-    try { localStorage.setItem(localKey, JSON.stringify(state)); } catch {}
+    Object.assign(state, readJSON(localKey), fields);
+    write(localKey, JSON.stringify(state));
   }
+  function updateQueue(change) {
+    const saved = readJSON(queueKey);
+    queue = change(Array.isArray(saved) ? saved : queue);
+    write(queueKey, JSON.stringify(queue));
+  }
+  let uploading = false;
+  async function flushQueue() {
+    if (uploading || !supported || navigator.onLine === false) return;
+    uploading = true;
+    try {
+      while (queue.length) {
+        const next = queue[0];
+        const response = await fetch(endpoint, {
+          method: 'POST', headers: {'content-type': 'application/json'}, credentials: 'omit',
+          keepalive: true, body: JSON.stringify(next), signal: AbortSignal.timeout(12000),
+        });
+        if (!response.ok || !(await response.json()).saved) return;
+        updateQueue(items => items.filter(item => item.pair !== next.pair || item.phase !== next.phase));
+      }
+    } catch {} finally { uploading = false; }
+  }
+  window.addEventListener('online', flushQueue);
+  window.addEventListener('pageshow', flushQueue);
+  window.addEventListener('storage', event => {
+    if (event.key === localKey) Object.assign(state, readJSON(localKey));
+    if (event.key === 'pfap_sid') pairingCode = read('pfap_sid') || '';
+    if (event.key === queueKey) { queue = readJSON(queueKey) || []; flushQueue(); }
+  });
+  setTimeout(flushQueue, 0);
   function updateBanner() {
     banner.hidden = !available();
   }
@@ -71,7 +110,6 @@
       input.value = value;
       input.required = true;
       if (input.value === String(state.pending?.[current.phase]?.[name])) input.checked = true;
-      input.disabled = Boolean(state.pending?.[current.phase]);
       const pill = document.createElement('span');
       pill.textContent = label;
       option.append(input, pill);
@@ -97,8 +135,11 @@
     if (!available() || dialog.open) return false;
     current = {phase, game, resume, saved: false};
     form.reset();
-    student.hidden = sid.disabled = phase !== 'after';
-    sid.required = phase === 'after';
+    student.hidden = sid.disabled = phase === 'complete';
+    sid.required = phase !== 'complete';
+    sid.value = pairingCode;
+    id('survey-share-row').hidden = phase !== 'before' || !window.pfapScores;
+    id('survey-share').checked = window.pfapScores?.sharing() ?? false;
     id('survey-title').textContent = phase === 'before' ? '理財前測' : phase === 'after' ? '理財後測' : '理財前後測';
     id('survey-intro').textContent = phase === 'complete'
       ? '多謝你參加理財前後測。'
@@ -124,75 +165,61 @@
     session?.resume?.();
   }
   function openPendingAfter() {
-    if (!afterPending || !automatic() || document.fullscreenElement || dialog.open) return;
+    if (!afterPending || !state.before || document.fullscreenElement || dialog.open) return;
     if (show('after', state.completedActivity)) afterPending = false;
   }
   dialog.addEventListener('close', openPendingAfter);
   document.addEventListener('fullscreenchange', openPendingAfter);
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   skip.addEventListener('click', close);
+  id('survey-share').addEventListener('change', e => window.pfapScores?.setSharing(e.target.checked));
   id('phase2-link').addEventListener('click', () => {
     if (!available()) return updateBanner();
     window.trackEvent?.('phase2-survey-click');
-    if (state.after) show('complete');
-    else if (state.completedActivity !== undefined) show('after', state.completedActivity);
-    else if (!state.before) show('before');
-    else {
-      if (show('complete')) {
-        id('survey-title').textContent = '前測已收到';
-        id('survey-intro').textContent = '完成整個故事或遊戲，再填寫後測。';
-      }
-    }
+    if (!state.before) show('before');
+    else if (state.after) show('complete');
+    else show('after', state.completedActivity || '');
   });
-  form.addEventListener('submit', async event => {
+  form.addEventListener('submit', event => {
     event.preventDefault();
-    if (!current || current.phase === 'complete' || current.saved || submit.disabled) return;
+    if (!current || current.phase === 'complete' || current.saved || !form.reportValidity()) return;
     const session = current;
     const fields = new FormData(form);
-    submit.disabled = skip.disabled = true;
-    status.textContent = '提交中…';
-    try {
-      const pair = state.pair || crypto.randomUUID();
-      const payload = state.pending?.[session.phase] ?? {
-        pair, phase: session.phase, game: session.game,
-        attitude: Number(fields.get('attitude')), knowledge: Number(fields.get('knowledge')), habit: fields.get('habit'),
-      };
-      remember({pair, pending: {...state.pending, [session.phase]: payload}});
-      for (const choice of questions.querySelectorAll('input')) choice.disabled = true;
-      const response = await fetch(endpoint, {
-        method: 'POST', headers: {'content-type': 'application/json'},
-        credentials: 'omit', body: JSON.stringify(session.phase === 'after'
-          ? {...payload, sid: String(fields.get('sid') ?? '').trim()} : payload), signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok || !(await response.json()).saved) throw new Error('Unconfirmed');
-      const pending = {...state.pending};
-      delete pending[session.phase];
-      remember({[session.phase]: {attitude: payload.attitude, knowledge: payload.knowledge}, pending});
-      session.saved = true;
-      if(session.phase==='before')window.dispatchEvent(new Event('pfap-before-survey'));
-      status.textContent = '多謝，已收到你嘅答案。';
-      submit.hidden = true;
-      student.hidden = sid.disabled = true;
-      sid.value = '';
+    const pair = state.pair || crypto.randomUUID();
+    pairingCode = sid.value.trim();
+    const payload = {
+      pair, phase: session.phase, game: session.game, sid: pairingCode,
+      attitude: Number(fields.get('attitude')), knowledge: Number(fields.get('knowledge')), habit: fields.get('habit'),
+    };
+    updateQueue(items => items.some(item => item.pair === pair && item.phase === session.phase) ? items : [...items, payload]);
+    const answers = {attitude: payload.attitude, knowledge: payload.knowledge, habit: payload.habit};
+    const pending = {...state.pending};
+    delete pending[session.phase];
+    remember({pair, [session.phase]: answers, pending});
+    write('pfap_sid', pairingCode);
+    write(session.phase === 'before' ? 'pfap_pre_done' : 'pfap_post_done', '1');
+    if (session.phase === 'before') write('pfap_pre_data', JSON.stringify(answers));
+    session.saved = true;
+    if (session.phase === 'before') window.dispatchEvent(new Event('pfap-before-survey'));
+    if (session.resume) close();
+    else {
+      status.textContent = '已記低你嘅答案。';
+      submit.hidden = student.hidden = sid.disabled = id('survey-share-row').hidden = true;
       skip.textContent = '關閉';
       questions.replaceChildren();
       if (session.phase === 'after') showComparison();
-    } catch {
-      status.textContent = '未能確認收到答案。你可以重試，或者關閉後繼續。';
-    } finally {
-      submit.disabled = skip.disabled = false;
-      if (session.saved && session.resume) close();
     }
+    setTimeout(flushQueue, 0);
   });
   window.pfapSurvey = {
     beforeGame(game, resume) {
-      return automatic() && !state.before && !state.skipped && state.completedActivity === undefined &&
+      return available() && !state.before && !state.skipped &&
         show('before', gameKeys[game] ?? 'trpg', resume);
     },
     finished(game) {
       if (!available() || state.after) return;
       if (state.completedActivity === undefined) remember({completedActivity: game, terminalVersion: 1});
-      if (state.afterOffered || !automatic()) return;
+      if (state.afterOffered || !state.before) return;
       remember({afterOffered: true});
       afterPending = true;
       openPendingAfter();
@@ -206,7 +233,8 @@
     document.addEventListener('visibilitychange', update);
     attendee.addEventListener('click', () => {
       if (!available()) return;
-      if (state.after) show('complete');
+      if (!state.before) show('before', 'trpg-live');
+      else if (state.after) show('complete');
       else {
         if (state.completedActivity === undefined) remember({completedActivity: 'trpg-live', terminalVersion: 1});
         show('after', state.completedActivity);
